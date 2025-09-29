@@ -1,0 +1,121 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: "Compute stack - EC2 Instances, Security Groups, IAM Role"
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: dev
+    Description: Nombre del ambiente (dev, staging, prod)
+
+  InstanceType:
+    Type: String
+    Default: t3.micro
+    AllowedValues:
+      - t2.micro
+      - t3.micro
+      - t3.small
+      - t3.medium
+    Description: Tipo de instancia EC2
+
+  KeyPairName:
+    Type: AWS::EC2::KeyPair::KeyName
+    Description: Nombre del KeyPair existente para acceder a las instancias
+
+Resources:
+  # --- Security Group ---
+  InstanceSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Permite SSH y HTTP
+      VpcId: !ImportValue
+        Fn::Sub: "${EnvironmentName}-VPCId"
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: !Sub "${EnvironmentName}-sg"
+
+  # --- IAM Role + Instance Profile ---
+  EC2Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess
+        - arn:aws:iam::aws:policy/AmazonDynamoDBReadOnlyAccess
+      Tags:
+        - Key: Name
+          Value: !Sub "${EnvironmentName}-ec2-role"
+
+  EC2InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles:
+        - !Ref EC2Role
+      InstanceProfileName: !Sub "${EnvironmentName}-ec2-profile"
+
+  # --- EC2 Instances ---
+  EC2InstanceA:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: !Ref InstanceType
+      KeyName: !Ref KeyPairName
+      IamInstanceProfile: !Ref EC2InstanceProfile
+      SubnetId: !ImportValue
+        Fn::Sub: "${EnvironmentName}-PublicSubnetAId"
+      SecurityGroupIds:
+        - !Ref InstanceSecurityGroup
+      ImageId: ami-0c02fb55956c7d316 # Amazon Linux 2 us-east-1
+      Tags:
+        - Key: Name
+          Value: !Sub "${EnvironmentName}-ec2-a"
+
+  EC2InstanceB:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: !Ref InstanceType
+      KeyName: !Ref KeyPairName
+      IamInstanceProfile: !Ref EC2InstanceProfile
+      SubnetId: !ImportValue
+        Fn::Sub: "${EnvironmentName}-PublicSubnetBId"
+      SecurityGroupIds:
+        - !Ref InstanceSecurityGroup
+      ImageId: ami-0c02fb55956c7d316
+      Tags:
+        - Key: Name
+          Value: !Sub "${EnvironmentName}-ec2-b"
+
+  EC2InstanceC:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: !Ref InstanceType
+      KeyName: !Ref KeyPairName
+      IamInstanceProfile: !Ref EC2InstanceProfile
+      SubnetId: !ImportValue
+        Fn::Sub: "${EnvironmentName}-PublicSubnetBId"
+      SecurityGroupIds:
+        - !Ref InstanceSecurityGroup
+      ImageId: ami-0c02fb55956c7d316
+      Tags:
+        - Key: Name
+          Value: !Sub "${EnvironmentName}-ec2-c"
+
+Outputs:
+  SecurityGroupId:
+    Description: ID del Security Group de instancias
+    Value: !Ref InstanceSecurityGroup
+    Export:
+      Name: !Sub "${EnvironmentName}-InstanceSGId

@@ -1,0 +1,99 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: "Storage & Database stack - S3 Bucket, DynamoDB Table, VPC Endpoints"
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: dev
+    Description: Nombre del ambiente (dev, staging, prod)
+
+Resources:
+  # --- S3 Bucket ---
+  S3Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BuckeBucketName: !Sub "${EnvironmentName}-app-storage-${AWS::AccountId}-${AWS::Region}"
+      VersioningConfiguration:
+        Status: Enabled
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      Tags:
+        - Key: Name
+          Value: !Sub "${EnvironmentName}-s3"
+
+  # --- DynamoDB Table ---
+  DynamoDBTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${EnvironmentName}-app-table"
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+      BillingMode: PAY_PER_REQUEST
+      Tags:
+        - Key: Name
+          Value: !Sub "${EnvironmentName}-dynamodb"
+
+  # --- VPC Endpoints for S3 and DynamoDB ---
+  VPCEndpointS3:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !ImportValue
+        Fn::Sub: "${EnvironmentName}-VPCId"
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.s3"
+      VpcEndpointType: Gateway
+      RouteTableIds:
+        - !ImportValue
+          Fn::Sub: "${EnvironmentName}-PublicSubnetAId"
+        - !ImportValue
+          Fn::Sub: "${EnvironmentName}-PublicSubnetBId"
+      Tags:
+        - Key: Name
+          Value: !Sub "${EnvironmentName}-vpce-s3"
+
+  VPCEndpointDynamoDB:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !ImportValue
+        Fn::Sub: "${EnvironmentName}-VPCId"
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.dynamodb"
+      VpcEndpointType: Gateway
+      RouteTableIds:
+        - !ImportValue
+          Fn::Sub: "${EnvironmentName}-PublicSubnetAId"
+        - !ImportValue
+          Fn::Sub: "${EnvironmentName}-PublicSubnetBId"
+      Tags:
+        - Key: Name
+          Value: !Sub "${EnvironmentName}-vpce-dynamodb"
+
+Outputs:
+  S3BucketName:
+    Description: Nombre del bucket S3
+    Value: !Ref S3Bucket
+    Export:
+      Name: !Sub "${EnvironmentName}-S3Bucket"
+
+  DynamoDBTableName:
+    Description: Nombre de la tabla DynamoDB
+    Value: !Ref DynamoDBTable
+    Export:
+      Name: !Sub "${EnvironmentName}-DynamoDBTable"
+
+  VPCEndpointS3Id:
+    Description: ID del Endpoint para S3
+    Value: !Ref VPCEndpointS3
+    Export:
+      Name: !Sub "${EnvironmentName}-VPCEndpointS3"
+
+  VPCEndpointDynamoDBId:
+    Description: ID del Endpoint para DynamoDB
+    Value: !Ref VPCEndpointDynamoDB
+    Export:
+      Name: !Sub "${EnvironmentName}-VPCEndpointDynamoDB"
